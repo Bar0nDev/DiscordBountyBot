@@ -20,6 +20,8 @@ from utils.utils import FACTION_CHOICES as SHARED_FACTION_CHOICES, FACTION_COLOR
 MODEL = "deepseek-chat"
 DEEPSEEK_BASE_URL = "https://api.deepseek.com"
 MISSION_EMBED_DESCRIPTION_LIMIT = 3800
+MISSION_DIFFICULTIES = {"Easy", "Medium", "Hard", "Extreme", "Impossible"}
+MISSION_FACTIONS = {choice.value for choice in SHARED_FACTION_CHOICES}
 
 
 def faction_choices(include_universal=False):
@@ -34,6 +36,12 @@ def faction_choices(include_universal=False):
 
 def _choice_value(value):
     return getattr(value, "value", value)
+
+
+def _normalize_mission_choice(value, valid_values):
+    raw_value = str(_choice_value(value) or "").strip()
+    values_by_casefold = {item.casefold(): item for item in valid_values}
+    return values_by_casefold.get(raw_value.casefold())
 
 
 def _selected_faction(interaction):
@@ -389,41 +397,69 @@ class MissionCog(commands.Cog):
     @app_commands.choices(faction=faction_choices())
     async def add_mission(self, ctx, title: str, description: str, reward: int, difficulty: app_commands.Choice[str],
                           faction: app_commands.Choice[str]):
-        embed_color = FACTION_COLORS.get(faction.value, discord.Colour.default())
-        formatted_title = ' '.join(word.capitalize() for word in title.split())
+        title_text = str(title or "").strip()
+        description_text = str(description or "").strip()
+        difficulty_value = _normalize_mission_choice(difficulty, MISSION_DIFFICULTIES)
+        faction_value = _normalize_mission_choice(faction, MISSION_FACTIONS)
+
+        validation_errors = []
+        if not title_text:
+            validation_errors.append("the title cannot be blank")
+        if not description_text:
+            validation_errors.append("the description cannot be blank")
+        try:
+            reward_value = int(reward)
+        except (TypeError, ValueError):
+            reward_value = 0
+        if reward_value <= 0:
+            validation_errors.append("the reward must be a positive number")
+        if difficulty_value is None:
+            validation_errors.append("the difficulty is invalid")
+        if faction_value is None:
+            validation_errors.append("the faction is invalid")
+
+        if validation_errors:
+            await _safe_mission_send(ctx, f"❌ Could not create mission: {'; '.join(validation_errors)}.")
+            return
+
+        formatted_title = ' '.join(word.capitalize() for word in title_text.split())
         embed = discord.Embed(
-            colour=embed_color,
+            colour=FACTION_COLORS.get(faction_value, discord.Colour.default()),
             title="📝 Confirm New Mission Details",
-            description=(
-                f"**🎯 Title:** `{formatted_title}`\n"
-                f"> 🛡️ Faction: `{faction.value}`\n"
-                f"> ⚙️ Difficulty: `{difficulty.value}`\n"
-                f"> 💰 Reward: <:credits:1099938341467738122> **{reward:,}**\n"
-                f"> 📝 Description:\n{_sanitize_embed_text(description)}"
+            description=_truncate_utf16(
+                (
+                    f"**🎯 Title:** `{formatted_title}`\n"
+                    f"> 🛡️ Faction: `{faction_value}`\n"
+                    f"> ⚙️ Difficulty: `{difficulty_value}`\n"
+                    f"> 💰 Reward: <:credits:1099938341467738122> **{reward_value:,}**\n"
+                    f"> 📝 Description:\n{_sanitize_embed_text(description_text)}"
+                ),
+                MISSION_EMBED_DESCRIPTION_LIMIT,
             )
         )
+        session = None
         try:
             if not await confirm_action(ctx, embed):
                 return
 
             async with self._board_lock:
                 session = Session()
-                if len(session.query(Missions).filter_by(faction=faction.value).all()) >= 10:
+                if len(session.query(Missions).filter_by(faction=faction_value).all()) >= 10:
                     await _safe_mission_send(ctx, "❌ Too many missions already listed. Maximum of 10 only.")
                     return
                 new_mission = Missions(
                     title=formatted_title,
-                    description=description,
-                    reward=reward,
-                    difficulty=difficulty.value,
-                    faction=faction.value,
+                    description=description_text,
+                    reward=reward_value,
+                    difficulty=difficulty_value,
+                    faction=faction_value,
                     availability="Available",
                 )
                 session.add(new_mission)
                 session.commit()
                 await _safe_mission_send(ctx, "Confirmed! Mission added.")
         except SQLAlchemyError as exc:
-            if "session" in locals():
+            if session is not None:
                 _safe_mission_rollback(session)
             print(f"[add_mission] {type(exc).__name__}: {exc}")
             await _safe_mission_send(ctx, "❌ Unable to add that mission right now. Please try again later.")
@@ -431,7 +467,7 @@ class MissionCog(commands.Cog):
             print(f"[add_mission] {type(exc).__name__}: {exc}")
             await _safe_mission_send(ctx, "❌ Unable to process the mission confirmation right now.")
         finally:
-            if "session" in locals():
+            if session is not None:
                 session.close()
 
 

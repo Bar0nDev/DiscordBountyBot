@@ -7,7 +7,7 @@ import discord
 from discord.ext import commands
 from openai import AsyncOpenAI
 
-from utils.utils import WELCOME_CHANNEL, get_nochat_channels, load_rp_sessions
+from utils.utils import WELCOME_CHANNEL, get_nochat_channels, load_session
 
 MAX_RECENT = 35
 SUMMARIZE_BATCH = 20
@@ -23,6 +23,20 @@ CHAT_SESSIONS_VERSION = 1
 def get_deepseek_client():
     api_key = os.getenv("DEEPSEEK_API_KEY")
     return AsyncOpenAI(api_key=api_key, base_url="https://api.deepseek.com") if api_key else None
+
+
+def _channel_and_parent_ids(channel):
+    """Return the channel IDs that can own an RP session for this message."""
+    channel_ids = [channel.id]
+    parent = getattr(channel, "parent", None)
+    if parent is not None and getattr(parent, "id", None) is not None:
+        channel_ids.append(parent.id)
+    return channel_ids
+
+
+def has_active_rp_session(channel):
+    """Check loaded RP session data for a channel or its thread parent."""
+    return any(load_session(channel_id) for channel_id in _channel_and_parent_ids(channel))
 
 
 client = get_deepseek_client()
@@ -301,20 +315,9 @@ class ChatCog(commands.Cog):
         await channel.send(prompt)
 
     async def handle_normal_chat(self, message):
-        no_chat_channels = get_nochat_channels()
-        if message.channel.id in no_chat_channels:
-            return
-
-        rp_sessions = load_rp_sessions()
-        if message.channel.id in rp_sessions:
-            return
-
-        if self.bot.user.mentioned_in(message):
-            mention = f"<@{self.bot.user.id}>"
-            prompt = message.content.replace(mention, "").strip()
-            if prompt:
-                ctx = await self.bot.get_context(message)
-                await self.chat(ctx, prompt)
+        # Normal R0-U41 chat is intentionally disabled. The gamemaster cog
+        # remains responsible for active RP sessions.
+        return
 
 
 async def setup(bot):

@@ -9,6 +9,7 @@ from discord.ext import commands
 from openai import AsyncOpenAI
 from pydantic import BaseModel
 import random
+import re
 import traceback
 from collections import defaultdict
 from typing import Literal
@@ -131,6 +132,51 @@ character_avatars = [
     ("Wookie", "Wookie.png"),
     ("BD3000 Luxury Droid", "bd3000%20luxury%20droid.png")
 ]
+
+
+def is_reserved_bot_name(name):
+    """Return whether a character name is the R0-U41 bot persona."""
+    normalized = re.sub(r"[^a-z0-9]", "", str(name or "").casefold())
+    return normalized == "r0u41"
+
+
+def is_in_character_rp_prompt(content):
+    """Reject blank, OOC, and metadata messages from the RP turn path."""
+    prompt = str(content or "").strip()
+    if not prompt:
+        return False
+
+    lowered = prompt.casefold()
+    ooc_prefixes = (
+        "(",
+        "//",
+        "ooc:",
+        "ooc ",
+        "[ooc",
+        "meta:",
+        "meta ",
+        "[meta",
+        "system:",
+    )
+    return not lowered.startswith(ooc_prefixes)
+
+
+def filter_reserved_npc_turns(turns):
+    """Keep model turns that cannot impersonate the bot persona."""
+    def character_name(turn):
+        if isinstance(turn, dict):
+            return turn.get("character", "")
+        return getattr(turn, "character", "")
+
+    return [turn for turn in turns if not is_reserved_bot_name(character_name(turn))]
+
+
+def _truncate_embed_field(value, limit=1024):
+    """Keep an embed field value Discord-safe without changing session data."""
+    value = str(value or "").replace("```", "``\u200b`")
+    if len(value) <= limit:
+        return value or "—"
+    return value[:limit - 1] + "…"
 
 avatar_index_guide = " ".join(
     f"{i}={name}" for i, (name, _) in enumerate(character_avatars)
@@ -666,6 +712,14 @@ class GMCog(commands.Cog):
                     )
                     return
 
+                parsed_output = filter_reserved_npc_turns(parsed_output)
+                if not parsed_output:
+                    await channel.send(
+                        "🤖 The GM output did not contain a valid NPC turn. Please try the action again.",
+                        delete_after=5,
+                    )
+                    return
+
                 combined_message = ""
                 turn_message_content = []
                 turn_message_ids = []
@@ -913,7 +967,8 @@ class GMCog(commands.Cog):
             f"- Avoid reusing names you typically generate like 'Jax', 'Kara', 'Vex', 'Rex', etc. Be creative\n"
             "- NEVER include gender or avatar reference terms in the display name (e.g., 'Imperial Officer Male' is incorrect — use 'Imperial Officer' instead).\n"
             "- The avatar index (e.g., 'Male Imperial Officer') is for internal avatar image lookup only. It should NOT appear in the name shown to players.\n"
-            "- Characters must follow lore standards. Stormtroopers refer to each other and are called TK-XXXX (random numbers) for example."
+            "- Characters must follow lore standards. Stormtroopers refer to each other and are called TK-XXXX (random numbers) for example.\n"
+            "- R0-U41 is the bot persona, not an in-world NPC. NEVER generate an NPC named R0-U41 or a formatting variant of that name.\n"
 
             f"{multiplayer_instruction}"
             f"{ACTION_RESOLUTION_INSTRUCTIONS}"
@@ -1558,6 +1613,15 @@ class GMCog(commands.Cog):
         if 'scene_info' not in session_data:
             return
 
+        # The RP contract uses a leading '(' for OOC text. Also reject common
+        # metadata prefixes and the reserved bot persona before any GM turn is
+        # scheduled. External webhook player input remains supported.
+        if not is_in_character_rp_prompt(getattr(message, "content", "")):
+            return
+        author_name = getattr(getattr(message, "author", None), "display_name", "")
+        if is_reserved_bot_name(author_name):
+            return
+
         webhook_channel = message.channel
         if hasattr(message.channel, 'parent') and message.channel.parent:
             webhook_channel = message.channel.parent
@@ -1576,7 +1640,7 @@ class GMCog(commands.Cog):
                 message.webhook_id is not None
                 and message.author.bot
                 and message.author.discriminator == "0000"
-                and not message.content.startswith("(")
+                and is_in_character_rp_prompt(message.content)
                 and channel_webhook.id != message.webhook_id
         ):
             print(f"[{datetime.now()}] Processing GM response for webhook message from {message.author.display_name}")
@@ -1689,34 +1753,47 @@ class GMCog(commands.Cog):
 
         channel_id = interaction.channel.id
 
-        # Check if there's an active session
-        rp_session = load_session(channel_id)
-        if not rp_session:
-            await interaction.followup.send("❌ There is no active game master session in this channel!", ephemeral=True)
+        player_info = str(player_info or "").strip()
+        if not player_info:
+            await interaction.followup.send(
+                "❌ Player information cannot be blank.",
+                ephemeral=True,
+            )
             return
 
         try:
-            # Get current session data
-            scene_info = rp_session["scene_info"]
-            scene_info["difficulty"] = normalize_difficulty(scene_info.get("difficulty", "realistic"))
+            # Serialize load, mutation, and save so concurrent slash commands
+            # cannot overwrite one another's character list.
+            async with self.get_channel_lock(channel_id):
+                rp_session = load_session(channel_id)
+                if not rp_session:
+                    await interaction.followup.send(
+                        "❌ There is no active game master session in this channel!",
+                        ephemeral=True,
+                    )
+                    return
 
-            # Get current character info
-            current_character = scene_info.get('character', '')
+                scene_info = rp_session["scene_info"]
+                scene_info["difficulty"] = normalize_difficulty(scene_info.get("difficulty", "realistic"))
 
-            # Add the new player to the character field
-            if current_character.strip():
-                # If there are existing characters, add a separator
-                updated_character = f"{current_character.strip()} | {player_info.strip()}"
-            else:
-                # If no existing characters, just add the new one
-                updated_character = player_info.strip()
+                current_character = str(scene_info.get("character", "") or "").strip()
+                updated_character = (
+                    f"{current_character} | {player_info}"
+                    if current_character
+                    else player_info
+                )
 
-            # Update the session
-            scene_info['character'] = updated_character
-            rp_session["scene_info"] = scene_info
+                # Keep the complete list in session state. Only the embed
+                # display below is truncated for Discord's field limit.
+                scene_info["character"] = updated_character
+                rp_session["scene_info"] = scene_info
 
-            # Save the updated session
-            save_session(channel_id, rp_session)
+                if save_session(channel_id, rp_session) is False:
+                    await interaction.followup.send(
+                        "❌ The player was not added because the session could not be saved.",
+                        ephemeral=True,
+                    )
+                    return
 
             # Create confirmation embed
             embed = discord.Embed(
@@ -1727,13 +1804,13 @@ class GMCog(commands.Cog):
 
             embed.add_field(
                 name="Added Player",
-                value=f"```{player_info}```",
+                value=_truncate_embed_field(player_info),
                 inline=False
             )
 
             embed.add_field(
                 name="Updated Character List",
-                value=f"```{updated_character}```",
+                value=_truncate_embed_field(updated_character),
                 inline=False
             )
 

@@ -109,7 +109,10 @@ def load_session(channel_id):
 
 
 def save_session(channel_id, session_data):
-    """Save a specific session"""
+    """Save a specific session and return whether persistence succeeded.
+
+    Callers that historically ignored the return value remain compatible.
+    """
     os.makedirs("sessions", exist_ok=True)
     filepath = f"sessions/{channel_id}.json"
 
@@ -162,12 +165,14 @@ def save_session(channel_id, session_data):
                 os.fsync(f.fileno())
             os.replace(temp_path, filepath)
             temp_path = None
+            return True
         finally:
             if temp_path and os.path.exists(temp_path):
                 os.remove(temp_path)
 
     except Exception as e:
         print(f"Error saving session {channel_id}: {e}")
+        return False
 
 
 def delete_session(channel_id):
