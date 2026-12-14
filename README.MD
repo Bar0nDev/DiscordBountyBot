@@ -19,6 +19,7 @@ By default, mission and bounty administration accepts the guild owner, the verif
 - Create, edit, and manage **missions and bounties** with factions, rewards, availability, and difficulty.
 - SQLAlchemy-backed persistence for tracking active, completed, or failed objectives.
 - Confirmation-based command interactions with Discord embeds and reactions.
+- Each faction has 30 mission slots with board IDs 1–30. `/generate_missions` fills the remaining slots by default.
 
 ### 💸 Game Features
 - **🎲 Pod Racing (Mini-Game):** High-stakes racing game where users bet and win credits.

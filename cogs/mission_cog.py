@@ -20,6 +20,7 @@ from utils.utils import FACTION_CHOICES as SHARED_FACTION_CHOICES, FACTION_COLOR
 MODEL = "deepseek-chat"
 DEEPSEEK_BASE_URL = "https://api.deepseek.com"
 MISSION_EMBED_DESCRIPTION_LIMIT = 3800
+MISSION_BOARD_LIMIT = 30
 MISSION_DIFFICULTIES = {"Easy", "Medium", "Hard", "Extreme", "Impossible"}
 MISSION_FACTIONS = {choice.value for choice in SHARED_FACTION_CHOICES}
 
@@ -167,8 +168,8 @@ def _resolve_mission(session, selector, faction, *, allow_numeric=True):
         if not allow_numeric or faction == "Universal":
             return None, "❌ Universal missions use a stable `id:<id>` selector."
         board_id = int(selector)
-        if board_id not in range(1, 11):
-            return None, "❌ Invalid mission ID. Must be between 1 and 10."
+        if board_id not in range(1, MISSION_BOARD_LIMIT + 1):
+            return None, f"❌ Invalid mission ID. Must be between 1 and {MISSION_BOARD_LIMIT}."
         missions = _mission_query(session, faction).all()
         if board_id > len(missions):
             return None, "❌ That mission ID doesn't exist for the selected faction."
@@ -444,8 +445,12 @@ class MissionCog(commands.Cog):
 
             async with self._board_lock:
                 session = Session()
-                if len(session.query(Missions).filter_by(faction=faction_value).all()) >= 10:
-                    await _safe_mission_send(ctx, "❌ Too many missions already listed. Maximum of 10 only.")
+                if len(session.query(Missions).filter_by(faction=faction_value).all()) >= MISSION_BOARD_LIMIT:
+                    await _safe_mission_send(
+                        ctx,
+                        f"❌ Too many missions already listed. The {faction_value} board is full "
+                        f"(maximum {MISSION_BOARD_LIMIT}).",
+                    )
                     return
                 new_mission = Missions(
                     title=formatted_title,
@@ -647,7 +652,10 @@ class MissionCog(commands.Cog):
             current_missions = []
             for mission, entry in zip(missions, listing_entries):
                 chunks = _split_utf16(entry, MISSION_EMBED_DESCRIPTION_LIMIT)
-                if current_page and _utf16_length(current_page) + _utf16_length(chunks[0]) > MISSION_EMBED_DESCRIPTION_LIMIT:
+                if current_page and (
+                    _utf16_length(current_page) + _utf16_length(chunks[0]) > MISSION_EMBED_DESCRIPTION_LIMIT
+                    or len(current_missions) >= 25
+                ):
                     pages.append(current_page)
                     missions_by_page.append(current_missions)
                     current_page = ""
@@ -689,7 +697,10 @@ class MissionCog(commands.Cog):
                 session.close()
 
 
-    @commands.hybrid_command(name="mission_info", description="Show info for specified mission ID (1-10).")
+    @commands.hybrid_command(
+        name="mission_info",
+        description=f"Show info for specified mission ID (1-{MISSION_BOARD_LIMIT}).",
+    )
     @app_commands.describe(m_id="Mission title, autocomplete selection, or faction board ID",
                            faction='What faction missions to show?')
     @app_commands.choices(faction=faction_choices())
@@ -787,12 +798,20 @@ class MissionCog(commands.Cog):
 
     @app_commands.command(name="generate_missions", description="Generate missions for the specified faction")
     @app_commands.check(moderator_check)
-    @app_commands.describe(faction='What faction to generate missions for?', amount="Number of missions to generate (default: Fills up mission board to 10 total missions)")
+    @app_commands.describe(
+        faction="What faction to generate missions for?",
+        amount=f"Number of missions to generate (default: fills the board to {MISSION_BOARD_LIMIT} total missions)",
+    )
     @app_commands.choices(faction=faction_choices())
-    async def generate_missions(self, interaction: discord.Interaction, faction: app_commands.Choice[str], amount: int = 10):
+    async def generate_missions(
+        self,
+        interaction: discord.Interaction,
+        faction: app_commands.Choice[str],
+        amount: int = MISSION_BOARD_LIMIT,
+    ):
         await interaction.response.defer()
         faction_value = _choice_value(faction)
-        requested_amount = max(1, min(10, int(amount)))
+        requested_amount = max(1, min(MISSION_BOARD_LIMIT, int(amount)))
         session = None
         try:
             session = Session()
@@ -805,11 +824,16 @@ class MissionCog(commands.Cog):
             session.close()
             session = None
 
-            if mission_count >= 10:
+            remaining_slots = max(0, MISSION_BOARD_LIMIT - mission_count)
+            requested_amount = min(requested_amount, remaining_slots)
+            if requested_amount == 0:
                 await interaction.followup.send(
                     embed=Embed(
                         title="❌ Mission Generation Failed",
-                        description="The mission list for that faction is already complete.\n(10 missions already registered).",
+                        description=(
+                            f"The {faction_value} mission board is already complete.\n"
+                            f"({MISSION_BOARD_LIMIT} missions already registered)."
+                        ),
                         color=0xff0000,
                     )
                 )
@@ -855,7 +879,7 @@ class MissionCog(commands.Cog):
             async with self._board_lock:
                 session = Session()
                 current_count = session.query(Missions).filter_by(faction=faction_value).count()
-                remaining_slots = max(0, 10 - current_count)
+                remaining_slots = max(0, MISSION_BOARD_LIMIT - current_count)
                 num_to_create = min(requested_amount, remaining_slots, len(missions_generated))
                 if num_to_create == 0:
                     session.close()
