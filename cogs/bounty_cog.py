@@ -19,7 +19,7 @@ from utils.utils import CREDITS_EMOJI
 
 MODEL = "deepseek-chat"
 DEEPSEEK_BASE_URL = "https://api.deepseek.com"
-BOUNTY_BOARD_LIMIT = 10
+BOUNTY_BOARD_LIMIT = 20
 BOUNTY_EMBED_DESCRIPTION_LIMIT = 3800
 BOUNTY_AUTOCOMPLETE_LIMIT = 25
 
@@ -142,7 +142,7 @@ def _resolve_bounty(session, selector):
     """Resolve stable IDs, legacy board numbers, or one exact target title."""
     selector = str(selector or "").strip()
     if not selector:
-        return None, "❌ Enter a bounty title, an autocomplete selection, or a board ID from 1 to 10."
+        return None, "❌ Enter a bounty title, an autocomplete selection, or a board ID from 1 to 20."
 
     bounties = _ordered_bounties(session).all()
 
@@ -168,7 +168,7 @@ def _resolve_bounty(session, selector):
 
     if board_id is not None:
         if board_id not in range(1, BOUNTY_BOARD_LIMIT + 1):
-            return None, "❌ Invalid bounty ID. Enter a board ID from 1 to 10."
+            return None, "❌ Invalid bounty ID. Enter a board ID from 1 to 20."
         if board_id > len(bounties):
             return None, "❌ That bounty ID doesn't exist on the board."
         return bounties[board_id - 1], None
@@ -182,7 +182,7 @@ def _resolve_bounty(session, selector):
         return exact_matches[0], None
     if len(exact_matches) > 1:
         return None, "❌ Multiple bounties have that title. Choose one from autocomplete."
-    return None, "❌ That bounty title doesn't exist. Choose one from autocomplete or enter a board ID from 1 to 10."
+    return None, "❌ That bounty title doesn't exist. Choose one from autocomplete or enter a board ID from 1 to 20."
 
 
 def _bounty_embed_description(bounty):
@@ -389,7 +389,7 @@ class BountyCog(commands.Cog):
             async with self._board_lock:
                 session = Session()
                 if len(session.query(Bounties).all()) >= BOUNTY_BOARD_LIMIT:
-                    await ctx.send("Error. Too many bounties already listed. Maximum of 10 only.")
+                    await ctx.send("Error. Too many bounties already listed. Maximum of 20 only.")
                     return
 
                 new_bounty = Bounties(
@@ -489,9 +489,9 @@ class BountyCog(commands.Cog):
     @app_commands.command(name="generate_bounties", description="Generate bounties")
     @app_commands.check(moderator_check)
     @app_commands.describe(
-        amount="Number of bounties to generate (default: Fills up bounty board to 10 total bounties)"
+        amount="Number of bounties to generate (default: Fills up bounty board to 20 total bounties)"
     )
-    async def generate_bounties(self, interaction: discord.Interaction, amount: int = 10):
+    async def generate_bounties(self, interaction: discord.Interaction, amount: int = 20):
         await interaction.response.defer()
         try:
             amount = int(amount)
@@ -517,7 +517,7 @@ class BountyCog(commands.Cog):
                 await interaction.followup.send(
                     embed=Embed(
                         title="❌ Bounty Generation Failed",
-                        description="The bounty board is already complete.\n(10 bounties already registered).",
+                        description="The bounty board is already complete.\n(20 bounties already registered).",
                         color=0xFF0000,
                     )
                 )
