@@ -14,7 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy import asc
 from utils import moderator_check
 from utils.confirmation import confirm_action
-from utils.utils import FACTION_CHOICES as SHARED_FACTION_CHOICES, FACTION_COLORS
+from utils.utils import CREDITS_EMOJI, FACTION_CHOICES as SHARED_FACTION_CHOICES, FACTION_COLORS
 
 
 MODEL = "deepseek-chat"
@@ -202,7 +202,7 @@ def _mission_embed_description(mission):
         f"**🎯 {_sanitize_embed_text(mission.title)}**\n"
         f"> ⚙️ Difficulty: `{_sanitize_embed_text(mission.difficulty)}`\n"
         f"> 📌 Status: `{_sanitize_embed_text(mission.availability)}`\n"
-        f"> 💰 Reward: <:credits:1099938341467738122> **{mission.reward:,}**\n"
+        f"> 💰 Reward: {CREDITS_EMOJI} **{mission.reward:,}**\n"
         f"> 📝 Description:\n{_sanitize_embed_text(mission.description)}"
     )
     return _truncate_utf16(description)
@@ -432,7 +432,7 @@ class MissionCog(commands.Cog):
                     f"**🎯 Title:** `{formatted_title}`\n"
                     f"> 🛡️ Faction: `{faction_value}`\n"
                     f"> ⚙️ Difficulty: `{difficulty_value}`\n"
-                    f"> 💰 Reward: <:credits:1099938341467738122> **{reward_value:,}**\n"
+                    f"> 💰 Reward: {CREDITS_EMOJI} **{reward_value:,}**\n"
                     f"> 📝 Description:\n{_sanitize_embed_text(description_text)}"
                 ),
                 MISSION_EMBED_DESCRIPTION_LIMIT,
@@ -506,7 +506,7 @@ class MissionCog(commands.Cog):
                 description=(
                     f"**🎯 {_sanitize_embed_text(mission.title)}**\n"
                     f"> ⚙️ Difficulty: `{_sanitize_embed_text(mission.difficulty)}`\n"
-                    f"> 💰 Reward: <:credits:1099938341467738122> **{mission.reward:,}**\n"
+                    f"> 💰 Reward: {CREDITS_EMOJI} **{mission.reward:,}**\n"
                     f"> 📝 Status changed: `{_sanitize_embed_text(old_status)}` ➜ `{_sanitize_embed_text(new_status)}`"
                 ),
             )
@@ -580,7 +580,7 @@ class MissionCog(commands.Cog):
                 description=(
                     f"**🎯 Title:** {_sanitize_embed_text(proposed['title'])}\n"
                     f"**⚙️ Difficulty:** {_sanitize_embed_text(proposed['difficulty'])}\n"
-                    f"**💰 Reward:** <:credits:1099938341467738122> {proposed['reward']:,}\n"
+                    f"**💰 Reward:** {CREDITS_EMOJI} {proposed['reward']:,}\n"
                     f"**📜 Description:** {_sanitize_embed_text(proposed['description'])}"
                 ),
             )
@@ -641,7 +641,7 @@ class MissionCog(commands.Cog):
                     f"**{number_label} — {_sanitize_embed_text(mission.title)}{faction_label}**\n"
                     f"> ⚙️ Difficulty: `{_sanitize_embed_text(mission.difficulty)}`\n"
                     f"> 📌 Status: `{_sanitize_embed_text(mission.availability)}`\n"
-                    f"> 💰 Reward: <:credits:1099938341467738122> **{mission.reward:,}**\n"
+                    f"> 💰 Reward: {CREDITS_EMOJI} **{mission.reward:,}**\n"
                     f"> 📝 {mission_description}\n\n"
                     )
                 )

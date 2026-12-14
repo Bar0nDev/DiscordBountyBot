@@ -7,7 +7,9 @@ from cogs.mission_cog import (
     MISSION_BOARD_LIMIT,
     MissionCog,
     _resolve_mission,
+    _mission_embed_description,
 )
+from utils.utils import CREDITS_EMOJI
 
 
 class FakeMissionQuery:
@@ -147,6 +149,19 @@ class MissionCreationTests(unittest.IsolatedAsyncioTestCase):
             )
 
         self.assertLessEqual(len(captured["embed"].description), 3800)
+
+    def test_mission_render_uses_shared_credits_emoji(self):
+        mission = SimpleNamespace(
+            title="Recover the shipment",
+            difficulty="Easy",
+            availability="Available",
+            reward=250,
+            description="Retrieve the lost cargo.",
+        )
+
+        rendered = _mission_embed_description(mission)
+
+        self.assertIn(f"Reward: {CREDITS_EMOJI} **250**", rendered)
 
     async def test_add_mission_allows_slot_30_but_rejects_slot_31(self):
         existing = [

@@ -14,6 +14,7 @@ from db.models import Bounties
 from db.sessions import Session
 from utils import moderator_check
 from utils.confirmation import confirm_action
+from utils.utils import CREDITS_EMOJI
 
 
 MODEL = "deepseek-chat"
@@ -190,7 +191,7 @@ def _bounty_embed_description(bounty):
         f"**🎯 Target:** `{_sanitize_embed_text(getattr(bounty, 'target', ''))}`\n"
         f"> 🚨 Priority: {_star_display(getattr(bounty, 'stars', 5))}\n"
         f"> 👤 Client: `{_sanitize_embed_text(getattr(bounty, 'client', ''))}`\n"
-        f"> 💰 Reward: <:credits:1099938341467738122> **{reward:,}**\n"
+        f"> 💰 Reward: {CREDITS_EMOJI} **{reward:,}**\n"
         f"> 📝 {_sanitize_embed_text(getattr(bounty, 'description', ''))}"
     )
     return _truncate_utf16(description)
@@ -215,7 +216,7 @@ def _bounty_listing_entry(bounty, board_id):
         f"**#{board_id} — `{target}`**\n"
         f"> 🚨 Priority: {_star_display(getattr(bounty, 'stars', 5))}\n"
         f"> 👤 Client: `{client}`\n"
-        f"> 💰 Reward: <:credits:1099938341467738122> **{reward:,}**\n"
+        f"> 💰 Reward: {CREDITS_EMOJI} **{reward:,}**\n"
         f"> 📝 {description}\n\n"
     )
 
@@ -375,7 +376,7 @@ class BountyCog(commands.Cog):
                 description=_truncate_utf16(
                     f"**Target:** {_sanitize_embed_text(target)}\n"
                     f"**Priority:** {_star_display(stars)}\n"
-                    f"**Reward:** <:credits:1099938341467738122>{reward:,}\n"
+                    f"**Reward:** {CREDITS_EMOJI}{reward:,}\n"
                     f"**Client:** {_sanitize_embed_text(client)}\n"
                     f"**Description:** {_sanitize_embed_text(description)}"
                 ),
