@@ -28,3 +28,26 @@ class ConfirmationTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(button.disabled for button in view.children))
         response.edit_message.assert_awaited_once()
         response.defer.assert_awaited_once()
+
+    async def test_guild_owner_can_initiate_confirmation(self):
+        view = ConfirmationView(author_id=7)
+        response = SimpleNamespace(send_message=AsyncMock())
+        owner = SimpleNamespace(
+            id=7,
+            guild=SimpleNamespace(owner_id=7),
+            roles=(),
+            response=response,
+        )
+
+        with patch("utils.MODERATOR_ROLE_IDS_CONFIGURED", False), patch(
+            "utils.MODERATOR_ROLE_NAMES_CONFIGURED", False
+        ), patch("utils.MODERATOR_ROLE_IDS", frozenset()), patch(
+            "utils.MODERATOR_ROLE_NAMES", ("moderator", "mod", "mods", "moderators")
+        ):
+            self.assertTrue(
+                await view.interaction_check(
+                    SimpleNamespace(user=owner, response=response)
+                )
+            )
+        response.send_message.assert_not_awaited()
+        view.stop()

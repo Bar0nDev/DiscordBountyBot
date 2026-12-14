@@ -4,7 +4,7 @@ R0-U41 is a fully modular, AI-powered Discord bot tailored for immersive Star Wa
 
 Gamemaster avatars use the public `gm pics` directory. Set `AVATAR_BASE_URL` in `.env` to that directory's public URL when hosting the assets elsewhere; if omitted, the bot uses the current image repository.
 
-Mission and bounty administration accepts the common moderator role names `Moderator`, `Mod`, `Mods`, and `Moderators` by default. For an exact permission boundary, set `MODERATOR_ROLE_IDS` in `.env` to a comma-separated list of trusted Discord role IDs; configured IDs take precedence over role names. `MODERATOR_ROLE_NAMES` can customize the name fallback when IDs are not configured.
+By default, mission and bounty administration accepts the guild owner, the verified `Server Administrator` role ID (`1389425405651587102`), the verified `Server Moderator` role ID (`1389425413016518799`), the verified `Game Master` role ID (`1389425428598489089`), and the exact names `Moderator`, `Mod`, `Mods`, and `Moderators`. Set `MODERATOR_ROLE_IDS` in `.env` for an exact role-ID allowlist. It overrides every default and ignores names. Without it, `MODERATOR_ROLE_NAMES` sets a name-only policy and replaces every default.
 
 ---
 
@@ -87,9 +87,11 @@ Mission and bounty administration accepts the common moderator role names `Moder
 
 ## 🛡️ Permissions
 
-This bot uses **role-based access**:
+This bot uses a shared permission guard:
 
-* Users with `Moderator`, `Mod`, `Mods`, or `Moderators` can create, edit, change status, delete, and generate missions and bounties.
+* By default, the guild owner, the three verified role IDs above, and the four exact default names can create, edit, change status, delete, and generate missions and bounties.
+* `MODERATOR_ROLE_IDS` is an exact role-ID allowlist and takes precedence over all defaults and names.
+* `MODERATOR_ROLE_NAMES` is a name-only policy when role IDs are not configured.
 * Users with the `Game Master` role can trigger AI GM sessions and use Game Master session commands.
 
 ---
