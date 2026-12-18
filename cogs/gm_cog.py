@@ -753,7 +753,7 @@ class GMCog(commands.Cog):
 
                     thinking_time = random.uniform(1, 3)
                     typing_time = len(message) * random.uniform(0.08, 0.12)
-                    await asyncio.sleep(2 * (thinking_time + typing_time))
+                    await asyncio.sleep(1.5 * (thinking_time + typing_time))
 
                     # Discord 2000-char handling
                     async def send_part(text):
